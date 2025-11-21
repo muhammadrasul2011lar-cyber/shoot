@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Touch Shooter Game</title>
+
+<style>
+body, html {
+    margin:0; padding:0;
+    width:100%; height:100%;
+    overflow:hidden;
+    background:black;
+    font-family:Arial, sans-serif;
+}
+#gameContainer {
+    position:relative;
+    width:100%; height:100%;
+    overflow:hidden;
+    background: radial-gradient(circle at center, #000022, #000000);
+}
+.ship {
+    position:absolute;
+    width:50px; height:50px;
+    background:#0f0;
+    border-radius:10px;
+    bottom:20px;
+    left:50%;
+    transform:translateX(-50%);
+}
+.enemy {
+    position:absolute;
+    border-radius:10px;
+}
+.bullet {
+    position:absolute;
+    width:5px; height:15px;
+    background:#ff0;
+}
+#scoreBoard {
+    position:absolute;
+    top:10px; left:10px;
+    color:white; font-size:20px;
+}
+#gameOverScreen {
+    position:absolute;
+    top:0; left:0;
+    width:100%; height:100%;
+    background:rgba(0,0,0,0.8);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    color:white;
+    font-size:30px;
+    display:none;
+}
+button {
+    margin-top:20px;
+    padding:10px 20px;
+    font-size:20px;
+    cursor:pointer;
+}
+@keyframes explode {
+    0% {opacity:1; transform:scale(1);}
+    50% {opacity:0.8; transform:scale(1.5);}
+    100% {opacity:0; transform:scale(0);}
+}
+.explode {
+    animation: explode 0.4s forwards;
+}
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <div id="ship" class="ship"></div>
+    <div id="scoreBoard">Score: 0</div>
+
+    <div id="gameOverScreen">
+        <div>O‘yin Tugadi!</div>
+        <button onclick="restartGame()">Qayta O‘ynash</button>
+    </div>
+</div>
+
+<script>
+const game = document.getElementById('gameContainer');
+const ship = document.getElementById('ship');
+const scoreBoard = document.getElementById('scoreBoard');
+const gameOverScreen = document.getElementById('gameOverScreen');
+
+let bullets = [];
+let enemies = [];
+let score = 0;
+let gameRunning = true;
+
+// Ship position
+let shipPos = {x:window.innerWidth/2 -25, y:window.innerHeight -70};
+
+// Touch move
+document.addEventListener('touchmove', e=>{
+    e.preventDefault();
+    let touchX = e.touches[0].clientX;
+    shipPos.x = Math.max(0, Math.min(window.innerWidth-50, touchX -25));
+    updateShip();
+},{passive:false});
+
+// Update ship
+function updateShip(){
+    ship.style.left = shipPos.x+'px';
+    ship.style.top = shipPos.y+'px';
+}
+updateShip();
+
+// Shoot
+function shoot(){
+    if(!gameRunning) return;
+    const b = document.createElement('div');
+    b.className='bullet';
+    b.x = shipPos.x + 22;
+    b.y = shipPos.y -15;
+    updatePosition(b,b.x,b.y);
+    game.appendChild(b);
+    bullets.push(b);
+}
+setInterval(shoot, 75); // fast
+
+// Create enemy
+function createEnemy(){
+    if(!gameRunning) return;
+
+    const e = document.createElement('div');
+    e.className='enemy';
+
+    const rand = Math.random();
+    if(rand<0.5){
+        e.size=30; e.health=1; e.scoreVal=1; e.style.background='#f55';
+    } else if(rand<0.85){
+        e.size=50; e.health=3; e.scoreVal=3; e.style.background='#f80';
+    } else {
+        e.size=80; e.health=5; e.scoreVal=5; e.style.background='#f0f';
+    }
+
+    e.style.width = e.size+'px';
+    e.style.height = e.size+'px';
+    e.x = Math.random()*(window.innerWidth - e.size);
+    e.y = -e.size;
+
+    updatePosition(e,e.x,e.y);
+    game.appendChild(e);
+    enemies.push(e);
+}
+setInterval(createEnemy, 1000);
+
+// Update element
+function updatePosition(el,x,y){
+    el.style.left = x+'px';
+    el.style.top = y+'px';
+}
+
+// Explosion animation
+function explodeEnemy(enemy){
+    enemy.classList.add('explode');
+    setTimeout(()=>{
+        if(enemy.parentNode) enemy.parentNode.removeChild(enemy);
+    }, 400);
+}
+
+// End game
+function gameOver(){
+    gameRunning = false;
+    gameOverScreen.style.display = 'flex';
+}
+
+// Restart
+function restartGame(){
+    location.reload();
+}
+
+// Game loop
+function gameLoop(){
+    if(!gameRunning) return;
+
+    bullets.forEach((b,i)=>{
+        b.y -=3;
+        updatePosition(b,b.x,b.y);
+        if(b.y<0){
+            if(b.parentNode) game.removeChild(b);
+            bullets.splice(i,1);
+        }
+    });
+
+    enemies.forEach((e,i)=>{
+        e.y += 1;  // slow
+        updatePosition(e,e.x,e.y);
+
+        // Bullet collision
+        bullets.forEach((b,j)=>{
+            if(b.x < e.x + e.size &&
+               b.x+1000> e.x &&
+               b.y < e.y+e.size &&
+               b.y+100> e.y){
+
+                e.health -=5;
+                if(b.parentNode) game.removeChild(b);
+                bullets.splice(j,1);
+
+                if(e.health<=0){
+                    explodeEnemy(e);
+                    enemies.splice(i,1);
+                    score += e.scoreVal;
+                    scoreBoard.innerText = 'Score: '+score;
+                }
+            }
+        });
+
+        // Enemy reaches bottom
+        if(e.y+e.size >= window.innerHeight){
+            gameOver();
+        }
+
+        // Ship collision
+        if(shipPos.x < e.x + e.size &&
+           shipPos.x+50 > e.x &&
+           shipPos.y < e.y+e.size &&
+           shipPos.y+50 > e.y){
+            gameOver();
+        }
+    });
+
+    requestAnimationFrame(gameLoop);
+}
+gameLoop();
+</script>
+
+</body>
+</html>
